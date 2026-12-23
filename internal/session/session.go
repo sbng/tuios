@@ -1217,6 +1217,7 @@ type PTY struct {
 	askedW, askedH int
 	leases         map[string]paneLease
 	noClients      atomic.Bool
+	zoomed         bool
 	leadOwner      string
 	leaseAt        time.Time
 	leaseTimer     *time.Timer
@@ -1395,6 +1396,7 @@ type Session struct {
 	reportHeld               *heldReportColors
 	tuiClients               atomic.Int32
 	viewers                  sessionViewers
+	zoomSyncMu               sync.Mutex
 
 	cwdCache            map[string]string
 	cwdReadAt           time.Time
@@ -3365,7 +3367,9 @@ func (s *Session) unlockState() {
 }
 
 func (s *Session) emitLifecycleLocked(before lifecycleSnapshot) {
-	events := diffLifecycle(before, snapshotLifecycle(s.state))
+	after := snapshotLifecycle(s.state)
+	s.noteZoomLocked(before, after)
+	events := diffLifecycle(before, after)
 	events = append(events, releasedTaskEvents(s, s.state, events, time.Now().UnixNano())...)
 	moving := s.movingWindow
 	events = append(events, endedConversations(before, events, moving, s.Name())...)
